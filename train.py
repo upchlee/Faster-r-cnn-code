@@ -1,6 +1,8 @@
 from __future__ import  absolute_import
+#---------------gpu번호 할당-----------------
 import os
-
+os.environ['CUDA_VISIBLE_DEVICES'] = '1'
+#-------------------------------------------
 import ipdb
 import matplotlib
 from tqdm import tqdm
@@ -44,10 +46,12 @@ def eval(dataloader, faster_rcnn, test_num=10000):
         use_07_metric=True)
     return result
 
-
+#-----------config에 있는 IR, EPOCH등등 kwargs를 통해 딕셔너리로 불러옴----------------
 def train(**kwargs):
-    opt._parse(kwargs)
+    opt._parse(kwargs)  # config.py의 opt에서 인자들을 모두 불러옴 
 
+#-------dataset.py에서 train dataset 저장된 위치 불러오고 bbox+labels 불러오고 이미지 resize하기-----------
+#------------ PASCAL VOC는 BBOX의 좌표가 [x,y,w,h]가 아닌 [ymin, xmin, ymax, xmax]로 되어있음-----------
     dataset = Dataset(opt)
     print('load data')
     dataloader = data_.DataLoader(dataset, \
@@ -55,6 +59,8 @@ def train(**kwargs):
                                   shuffle=True, \
                                   # pin_memory=True,
                                   num_workers=opt.num_workers)
+    
+    #--------------------------test data 불러오기-------------------------------
     testset = TestDataset(opt)
     test_dataloader = data_.DataLoader(testset,
                                        batch_size=1,
@@ -62,18 +68,26 @@ def train(**kwargs):
                                        shuffle=False, \
                                        pin_memory=True
                                        )
+    
+    
+    #------------------------------모델 forward----------------------------------
     faster_rcnn = FasterRCNNVGG16()
     print('model construct completed')
+    
+    
+    #------------optimizer, loss계산, 역전파, 그래프 출력, 체크포인트 관리--------------
     trainer = FasterRCNNTrainer(faster_rcnn).cuda()
     if opt.load_path:
         trainer.load(opt.load_path)
         print('load pretrained model from %s' % opt.load_path)
     trainer.vis.text(dataset.db.label_names, win='labels')
-    best_map = 0
+    best_map = 0    # 에폭마다 현재 mAP> BEST_MAP이면 BEST_MAP 업데이트하고 checkpoint저장
     lr_ = opt.lr
+    
+    #----------------------------------총 에폭-----------------------------------
     for epoch in range(opt.epoch):
         trainer.reset_meters()
-        for ii, (img, bbox_, label_, scale) in tqdm(enumerate(dataloader)):
+        for ii, (img, bbox_, label_, scale) in tqdm(enumerate(dataloader)):  # ii는 enumerate의 인덱스 tqdm은 진행바 출력
             scale = at.scalar(scale)
             img, bbox, label = img.cuda().float(), bbox_.cuda(), label_.cuda()
             trainer.train_step(img, bbox, label, scale)
@@ -127,4 +141,4 @@ def train(**kwargs):
 if __name__ == '__main__':
     import fire
 
-    fire.Fire()
+    fire.Fire(train)
